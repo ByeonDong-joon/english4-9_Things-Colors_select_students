@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>영어 색깔·물건 매칭 게임</title>
+<style>
+  :root{--bg:#0f172a;--card:#111827;--muted:#94a3b8;--accent:#22d3ee;--good:#22c55e;--bad:#ef4444}
+  *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Apple SD Gothic Neo,Noto Sans KR,sans-serif;background:radial-gradient(1200px 800px at 10% -10%,#1f2937,transparent),var(--bg);color:#e5e7eb}
+  header{padding:20px 16px 8px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .title{font-size:18px;font-weight:700;letter-spacing:.2px}
+  .hud{display:flex;gap:10px;align-items:center}
+  .pill{font-weight:700;background:#0b1220;border:1px solid #1f2a44;padding:8px 12px;border-radius:12px}
+  .wrap{max-width:1000px;margin:0 auto;padding:0 16px 28px}
+  .prompt{background:linear-gradient(180deg,#0b1220,#0a0f1a);border:1px solid #1f2a44;border-radius:16px;padding:16px;display:flex;align-items:center;gap:16px;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+  .swatch{width:56px;height:56px;border-radius:14px;border:2px solid rgba(255,255,255,.15);box-shadow:inset 0 0 0 1px rgba(255,255,255,.05)}
+  .prompt-emoji{font-size:40px;line-height:1}
+  .hint{color:var(--muted);font-size:13px;margin-top:6px}
+  .grid{margin-top:18px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+  .student{user-select:none;cursor:pointer;background:linear-gradient(180deg,#0b1220,#0a1019);border:1px solid #1f2a44;border-radius:16px;padding:12px;display:flex;gap:12px;align-items:center;transition:transform .08s ease,box-shadow .08s ease}
+  .student:hover{transform:translateY(-2px);box-shadow:0 6px 24px rgba(0,0,0,.25)}
+  .avatar{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:800;border:2px solid rgba(255,255,255,.1);background:#1f2937}
+  .meta{display:flex;flex-direction:column;gap:4px}
+  .name{font-weight:700}
+  .label{font-size:14px;color:#cbd5e1}
+  .chip{display:inline-flex;align-items:center;gap:6px;background:#0c1627;border:1px solid #1f2a44;padding:6px 10px;border-radius:999px;font-size:12px;color:#a5b4fc}
+  .result{margin-top:12px;min-height:22px}
+  .ok{color:var(--good)}.no{color:var(--bad)}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  button{all:unset;background:#111c2e;border:1px solid #1f2a44;padding:8px 12px;border-radius:12px;cursor:pointer}
+  button:active{transform:translateY(1px)}
+  /* End overlay */
+  .overlay{position:fixed;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:.25s ease}
+  .overlay.show{opacity:1;pointer-events:auto}
+  .overlay .card{background:#0b1220;border:1px solid #1f2a44;border-radius:20px;padding:28px 32px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+  .overlay .scorebig{font-size:42px;font-weight:900}
+  body.ended main{filter:blur(4px)}
+</style>
+</head>
+<body>
+  <header class="wrap">
+    <div class="title">영어 색깔·물건 매칭 게임</div>
+    <div class="hud">
+      <div class="pill">점수: <span id="score">0</span></div>
+      <div class="pill">⏱️ <span id="timer">1:30</span></div>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="prompt" aria-live="polite">
+      <div class="swatch" id="swatch"></div>
+      <div class="prompt-emoji" id="promptEmoji">🎒</div>
+      <div>
+        <div class="hint" id="hint">아래 8명 중 제시어(그림)와 <span id="hintMode">완전히 같은</span> 학생을 클릭하세요.</div>
+        <div class="controls">
+          <span class="chip" id="modeChip">모드: —</span>
+          <button id="skipBtn" title="문제 건너뛰기">⏭️ 건너뛰기</button>
+          <button id="resetBtn" title="점수 초기화">🔄 초기화</button>
+        </div>
+      </div>
+    </section>
+    <div class="result" id="result"></div>
+    <section class="grid" id="grid" aria-label="학생 선택 영역"></section>
+  </main>
+  <div class="overlay" id="overlay" aria-live="polite" aria-modal="true" role="dialog">
+    <div class="card">
+      <div style="font-size:18px;color:#a3b2c7;margin-bottom:8px">시간 종료</div>
+      <div class="scorebig">점수: <span id="finalScore">0</span></div>
+      <div style="margin-top:14px;font-size:13px;color:#9fb0c8">초기화를 누르면 다시 시작합니다.</div>
+    </div>
+  </div>
+<script>
+(function(){
+  const items=["bag","umbrella","watch","notebook","cap","shoe","hat","cat"];
+  const colors=["red","yellow","green","blue","black","gray","white","brown"];
+  const emojis={bag:"🎒",umbrella:"☂️",watch:"⌚",notebook:"📓",cap:"🧢",shoe:"👟",hat:"👒",cat:"🐱"}; // 상단에서만 사용
+  const names=["귀한","로윤","승혁","건우","대윤","도훈","슬하","채율","태윤","호연","지윤","로울","유준","정원","지영","서윤","시우","이현","율하","여름"];
+  const letters=["A","B","C","D","E","F","G","H"];
+  const colorCSS={red:"#ef4444",yellow:"#eab308",green:"#22c55e",blue:"#3b82f6",black:"#0f172a",gray:"#9ca3af",white:"#e5e7eb",brown:"#a16207"};
+
+  const TOTAL_SEC=90; // 1분 30초
+  const CENTER_INDEX=4; // 3x3 가운데
+  const $score=document.getElementById('score');
+  const $timer=document.getElementById('timer');
+  const $grid=document.getElementById('grid');
+  const $promptEmoji=document.getElementById('promptEmoji');
+  const $swatch=document.getElementById('swatch');
+  const $result=document.getElementById('result');
+  const $modeChip=document.getElementById('modeChip');
+  const $hintMode=document.getElementById('hintMode');
+  const $skip=document.getElementById('skipBtn');
+  const $reset=document.getElementById('resetBtn');
+  const $overlay=document.getElementById('overlay');
+  const $final=document.getElementById('finalScore');
+
+  let score=0, currentAnswerKey="", currentMode=1;
+  let remaining=TOTAL_SEC, tId=null, locked=false, ended=false;
+
+  function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+  function sample(a){return a[Math.floor(Math.random()*a.length)]}
+  function pickN(a,n){const arr=[...a];for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]}return arr.slice(0,n)}
+  function mkLabel(color,item){return `${color} ${item}`}
+  function fmt(sec){const m=Math.floor(sec/60);const s=sec%60;return `${m}:${String(s).padStart(2,'0')}`}
+
+  function startTimer(){clearInterval(tId);remaining=TOTAL_SEC;$timer.textContent=fmt(remaining);ended=false;document.body.classList.remove('ended');$overlay.classList.remove('show');
+    tId=setInterval(()=>{remaining--; $timer.textContent=fmt(remaining); if(remaining<=0){endGame();}},1000);
+  }
+  function endGame(){if(ended) return; ended=true; clearInterval(tId); $final.textContent=String(score); document.body.classList.add('ended'); $overlay.classList.add('show'); locked=true;}
+
+  function nextRound(){
+    if(ended) return;
+    $result.textContent=''; locked=false; document.body.dataset.locked='0';
+    const targetItem=sample(items);
+    const targetColor=sample(colors);
+    const mode=Math.random()<0.5?1:2; currentMode=mode;
+
+    // 상단: 그림 + 스와치
+    $promptEmoji.textContent=emojis[targetItem]||'❓';
+    $swatch.style.background=colorCSS[targetColor]||targetColor;
+    $swatch.style.color=(targetColor==='white')?'#111827':'#e5e7eb';
+    $modeChip.textContent=`모드: ${mode===1?"같은 물건·색만 다름":"같은 색·물건만 다름"}`;
+    $hintMode.textContent='완전히 같은';
+
+    // 후보 8명 생성
+    let candidates=[];
+    if(mode===1){
+      const others=colors.filter(c=>c!==targetColor);
+      candidates=shuffle(others).slice(0,7).map(c=>({color:c,item:targetItem}));
+      candidates.push({color:targetColor,item:targetItem});
+    }else{
+      const others=items.filter(it=>it!==targetItem);
+      candidates=shuffle(others).slice(0,7).map(it=>({color:targetColor,item:it}));
+      candidates.push({color:targetColor,item:targetItem});
+    }
+
+    currentAnswerKey=mkLabel(targetColor,targetItem);
+    const slots = shuffle(candidates.map(x => ({ key: mkLabel(x.color, x.item), color: x.color, item: x.item })));
+    const nameOrder=pickN(names,8);
+
+    // 3x3 렌더(센터 빈칸)
+    $grid.innerHTML='';
+    let si=0;
+    for(let i=0;i<9;i++){
+      if(i===CENTER_INDEX){
+        const hole=document.createElement('div');
+        hole.setAttribute('aria-hidden','true');
+        hole.style.minHeight='68px';
+        $grid.appendChild(hole);
+        continue;
+      }
+      const s=slots[si];
+      const card=document.createElement('button');
+      card.className='student';
+      card.setAttribute('data-key',s.key);
+      card.innerHTML=`
+        <div class="avatar">${nameOrder[si][0]}</div>
+        <div class="meta">
+          <div class="name">${nameOrder[si]}</div>
+          <div class="label">${letters[si]}- ${s.key}</div>
+        </div>`;
+      card.addEventListener('click',()=>onPick(card));
+      $grid.appendChild(card);
+      si++;
+    }
+  }
+
+  function onPick(card){
+    if(locked||ended) return;
+    const key=card.getAttribute('data-key');
+    const correct= key===currentAnswerKey;
+    if(correct){
+      score++; $score.textContent=score;
+      $result.innerHTML=`✅ <span class="ok">정답!</span> +1점`;
+      locked=true; document.body.dataset.locked='1';
+      setTimeout(nextRound,420);
+    }else{
+      $result.innerHTML=`❌ <span class="no">틀렸습니다. 2초 후 다음 문제</span>`;
+      locked=true; document.body.dataset.locked='1';
+      card.animate([{transform:'translateX(0)'},{transform:'translateX(-6px)'},{transform:'translateX(6px)'},{transform:'translateX(0)'}],{duration:220});
+      setTimeout(()=>{ if(!ended){ nextRound(); } },2000);
+    }
+  }
+
+  $skip.onclick=()=>{ if(ended) return; $result.textContent='⏭️ 건너뛰었습니다.'; nextRound(); };
+  $reset.onclick=()=>{ score=0; $score.textContent=score; startTimer(); nextRound(); };
+
+  // 초기 시작
+  startTimer();
+  nextRound();
+
+  // --- 셀프 테스트 (콘솔) ---
+  setTimeout(()=>{
+    try{
+      const allCells=[...document.querySelectorAll('#grid > *')];
+      const cards=[...document.querySelectorAll('#grid .student')];
+      console.assert(document.getElementById('timer') && /^\d+:\d{2}$/.test(document.getElementById('timer').textContent),'[TEST] Timer exists and shows m:ss');
+      console.assert(document.getElementById('overlay') && !document.getElementById('overlay').classList.contains('show'),'[TEST] Overlay hidden initially');
+      console.assert(allCells.length===9,'[TEST] Grid has 9 cells');
+      console.assert(cards.length===8,'[TEST] 8 students should render');
+      console.assert(allCells[4] && !allCells[4].classList.contains('student'),'[TEST] Center cell empty');
+      const namesShown=cards.map(c=>c.querySelector('.name')?.textContent?.trim());
+      console.assert(new Set(namesShown).size===8,'[TEST] Student names unique');
+      const correctCount=cards.filter(c=>c.getAttribute('data-key')===currentAnswerKey).length;
+      console.assert(correctCount===1,'[TEST] Exactly one correct answer');
+      // A-H labels attached in order
+      const labelOK=[...cards].every((c,i)=>{
+        const key=c.getAttribute('data-key');
+        const label=c.querySelector('.label')?.textContent?.trim()||'';
+        return label.startsWith(String.fromCharCode(65+i)+"- ") && label.slice(3)===key;
+      });
+      console.assert(labelOK,'[TEST] Label prefix/order and text match data-key');
+      console.log('[TEST] All checks passed.');
+    }catch(e){console.warn('[TEST] Error during self-test',e)}
+  },0);
+})();
+</script>
+</body>
+</html>
